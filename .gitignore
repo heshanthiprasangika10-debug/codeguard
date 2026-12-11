@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Local data & generated reports
+data/
+*.db
+codeguard.sarif
+codeguard-report.html
+
+.idea/
+.vscode/
+.DS_Store

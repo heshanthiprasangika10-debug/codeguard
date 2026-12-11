@@ -1,0 +1,5 @@
+# The scanner/CLI (codeguard/) uses only the Python standard library.
+# These are needed for the web API + dashboard (api/).
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9

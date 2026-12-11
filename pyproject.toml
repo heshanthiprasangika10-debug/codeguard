@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codeguard-sast"
+version = "1.0.0"
+description = "Automated security code scanner (SAST) for Python, PHP, JavaScript/TypeScript and Java"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Heshanthi Prasangika" }]
+keywords = ["security", "sast", "devsecops", "owasp", "static-analysis"]
+
+[project.optional-dependencies]
+web = ["fastapi>=0.110", "uvicorn[standard]>=0.29", "python-multipart>=0.0.9"]
+
+[project.scripts]
+codeguard = "codeguard.cli:main"
+
+[tool.setuptools]
+packages = ["codeguard"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
