@@ -1,0 +1,113 @@
+"""Command line interface.
+
+Examples:
+    python -m codeguard scan ./my-project
+    python -m codeguard scan . --fail-on high --report sarif:codeguard.sarif --report html:report.html
+    python -m codeguard rules
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+from . import __version__
+from .models import Severity
+from .report import RENDERERS, to_console
+from .rules import RULES
+from .scanner import scan_path
+
+PY_RULES = [
+    ("CG-PY-SQLI", "critical", "SQL Injection (f-string / concat in execute)"),
+    ("CG-PY-CMDI", "critical", "OS Command Injection (os.system / os.popen)"),
+    ("CG-PY-SHELL", "critical", "subprocess with shell=True"),
+    ("CG-PY-EVAL", "high", "eval/exec on dynamic input"),
+    ("CG-PY-SSTI", "high", "Server-side template injection"),
+    ("CG-PY-DESER", "high", "pickle / marshal deserialization"),
+    ("CG-PY-YAML", "high", "yaml.load without SafeLoader"),
+    ("CG-PY-TLS", "high", "requests/httpx verify=False"),
+    ("CG-PY-DEBUG", "high", "Flask app.run(debug=True)"),
+    ("CG-PY-JWT", "high", "JWT decoded without signature check"),
+    ("CG-PY-PATH", "high", "open() with request data"),
+    ("CG-PY-WEAKHASH", "medium", "hashlib md5 / sha1"),
+    ("CG-PY-TEMPFILE", "medium", "tempfile.mktemp"),
+    ("CG-PY-XXE", "low", "Unsafe XML parser"),
+]
+
+
+def _cmd_scan(args: argparse.Namespace) -> int:
+    try:
+        result = scan_path(args.path, excludes=args.exclude, min_severity=Severity.parse(args.min_severity))
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    color = sys.stdout.isatty() and not os.getenv("NO_COLOR")
+    if args.format == "console":
+        print(to_console(result, color=color))
+    else:
+        output = RENDERERS[args.format](result)
+        if args.output:
+            Path(args.output).write_text(output, encoding="utf-8")
+            print(f"Report written to {args.output}")
+        else:
+            print(output)
+
+    for spec in args.report:
+        fmt, _, path = spec.partition(":")
+        if fmt not in RENDERERS or not path:
+            print(f"error: invalid --report '{spec}' (use format:path)", file=sys.stderr)
+            return 2
+        # Append for GITHUB_STEP_SUMMARY, overwrite for normal files
+        mode = "a" if path == os.getenv("GITHUB_STEP_SUMMARY") else "w"
+        with open(path, mode, encoding="utf-8") as fh:
+            fh.write(RENDERERS[fmt](result) if fmt != "console" else to_console(result, color=False))
+
+    if args.fail_on != "none":
+        threshold = Severity.parse(args.fail_on)
+        worst = result.max_severity()
+        if worst is not None and worst >= threshold:
+            print(f"\n✖ Failing: found issues with severity >= {threshold}", file=sys.stderr)
+            return 1
+    return 0
+
+
+def _cmd_rules(_: argparse.Namespace) -> int:
+    print(f"{'RULE':<20}{'SEVERITY':<10}{'LANGUAGES':<32}TITLE")
+    for r in RULES:
+        print(f"{r.id:<20}{str(r.severity):<10}{', '.join(r.languages):<32}{r.title}")
+    for rid, sev, title in PY_RULES:
+        print(f"{rid:<20}{sev:<10}{'python (AST)':<32}{title}")
+    print(f"{'CG-SECRET-*':<20}{'high+':<10}{'all files':<32}Hardcoded secrets (AWS, GitHub, Stripe, keys, passwords)")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="codeguard", description="CodeGuard - automated security code scanner (SAST)")
+    parser.add_argument("--version", action="version", version=f"CodeGuard {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    scan = sub.add_parser("scan", help="Scan a file or directory")
+    scan.add_argument("path", nargs="?", default=".")
+    scan.add_argument("-f", "--format", choices=list(RENDERERS), default="console")
+    scan.add_argument("-o", "--output", help="Write the --format output to this file")
+    scan.add_argument("--report", action="append", default=[], metavar="FORMAT:PATH",
+                      help="Extra report file, repeatable (e.g. sarif:out.sarif html:report.html)")
+    scan.add_argument("--exclude", action="append", default=[], metavar="GLOB",
+                      help="Exclude paths (repeatable), e.g. --exclude 'tests/*'")
+    scan.add_argument("--min-severity", default="low", help="Hide findings below this severity")
+    scan.add_argument("--fail-on", default="none",
+                      help="Exit with code 1 if a finding >= this severity exists (critical/high/medium/low/none)")
+    scan.set_defaults(func=_cmd_scan)
+
+    rules = sub.add_parser("rules", help="List all detection rules")
+    rules.set_defaults(func=_cmd_rules)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # emoji-safe on Windows terminals
+    args = build_parser().parse_args(argv)
+    return args.func(args)
