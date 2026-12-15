@@ -1,0 +1,11 @@
+services:
+  codeguard:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - codeguard-data:/data
+    restart: unless-stopped
+
+volumes:
+  codeguard-data:

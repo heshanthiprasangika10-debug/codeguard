@@ -1,0 +1,70 @@
+name: CI & Security Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -v
+
+  codeguard:
+    name: CodeGuard SAST scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # needed to upload SARIF to the Security tab
+    steps:
+      - uses: actions/checkout@v4
+
+      # Scan this repository with the action defined in action.yml (dogfooding).
+      # tests/samples contains intentionally vulnerable demo code, so it is excluded.
+      - name: Run CodeGuard
+        id: scan
+        uses: ./
+        with:
+          path: .
+          fail-on: high
+          exclude: "tests/samples/*"
+
+      - name: Upload results to GitHub Security tab
+        if: always()
+        continue-on-error: true   # Code scanning must be enabled (free for public repos)
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: codeguard.sarif
+          category: codeguard
+
+      - name: Upload HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeguard-report
+          path: |
+            codeguard-report.html
+            codeguard.sarif
+
+  demo-scan:
+    name: Demo - scan vulnerable samples (expected to find issues)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Scan intentionally vulnerable code
+        run: python -m codeguard scan tests/samples --report "markdown:$GITHUB_STEP_SUMMARY"

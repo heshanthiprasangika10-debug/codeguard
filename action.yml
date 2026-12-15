@@ -1,0 +1,51 @@
+name: "CodeGuard Security Scan"
+description: "SAST scanner that finds SQL injection, XSS, command injection, hardcoded secrets and more in Python, PHP, JS/TS and Java."
+author: "Heshanthi Prasangika"
+branding:
+  icon: "shield"
+  color: "purple"
+
+inputs:
+  path:
+    description: "Directory to scan"
+    default: "."
+  fail-on:
+    description: "Fail the job if a finding of this severity or higher exists (critical | high | medium | low | none)"
+    default: "high"
+  exclude:
+    description: "Space-separated glob patterns to exclude, e.g. 'tests/* docs/*'"
+    default: ""
+  sarif-file:
+    description: "Where to write the SARIF report (upload it with github/codeql-action/upload-sarif)"
+    default: "codeguard.sarif"
+
+outputs:
+  sarif-file:
+    description: "Path of the generated SARIF report"
+    value: ${{ inputs.sarif-file }}
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Run CodeGuard
+      shell: bash
+      # Inputs are passed via env vars (not inlined in the script) to avoid script injection.
+      env:
+        CG_PATH: ${{ inputs.path }}
+        CG_FAIL_ON: ${{ inputs.fail-on }}
+        CG_EXCLUDE: ${{ inputs.exclude }}
+        CG_SARIF: ${{ inputs.sarif-file }}
+        PYTHONPATH: ${{ github.action_path }}
+        NO_COLOR: "1"
+      run: |
+        args=()
+        for pattern in $CG_EXCLUDE; do args+=(--exclude "$pattern"); done
+        python -m codeguard scan "$CG_PATH" "${args[@]}" \
+          --report "sarif:$CG_SARIF" \
+          --report "html:codeguard-report.html" \
+          --report "markdown:$GITHUB_STEP_SUMMARY" \
+          --fail-on "$CG_FAIL_ON"
