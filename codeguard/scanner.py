@@ -6,6 +6,7 @@ import os
 import time
 from pathlib import Path
 
+from .baseline import DEFAULT_BASELINE_NAME, apply_baseline
 from .deps import DepsError, is_manifest, scan_manifests
 from .models import Finding, ScanResult, Severity
 from .python_ast import analyze_python
@@ -28,7 +29,8 @@ DEFAULT_EXCLUDED_DIRS = {
     ".git", "node_modules", "venv", ".venv", "env", "__pycache__", "dist", "build", "vendor", ".idea",
     ".vscode", "site-packages", ".next", ".nuxt", "coverage", ".pytest_cache", ".mypy_cache", "target", "bin", "obj",
 }
-DEFAULT_EXCLUDED_FILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "composer.lock", "poetry.lock"}
+DEFAULT_EXCLUDED_FILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "composer.lock", "poetry.lock",
+                          DEFAULT_BASELINE_NAME}
 MAX_FILE_BYTES = 1_000_000
 
 SUPPRESS_MARKERS = ("codeguard: ignore", "codeguard:ignore", "codeguard-ignore", "nosec")
@@ -111,8 +113,12 @@ def scan_source(rel_path: str, source: str, language: str) -> list[Finding]:
 
 def scan_path(target: str | os.PathLike, excludes: list[str] | None = None,
               min_severity: Severity = Severity.INFO, display_name: str | None = None,
-              check_deps: bool = False, osv_client=None) -> ScanResult:
-    """Scan a file or folder. With check_deps=True the dependency manifests are also checked against OSV.dev."""
+              check_deps: bool = False, osv_client=None, baseline: dict[str, int] | None = None) -> ScanResult:
+    """Scan a file or folder.
+
+    check_deps=True also checks dependency manifests against OSV.dev.
+    baseline (from baseline.load_baseline) hides findings that were already accepted earlier.
+    """
     root = Path(target).resolve()
     if not root.exists():
         raise FileNotFoundError(f"Path not found: {target}")
@@ -153,5 +159,7 @@ def scan_path(target: str | os.PathLike, excludes: list[str] | None = None,
                     result.findings.append(f)
 
     result.findings.sort(key=lambda f: (-f.severity, f.file, f.line))
+    if baseline:
+        result.findings, result.baselined = apply_baseline(result.findings, baseline)
     result.duration_ms = int((time.perf_counter() - started) * 1000)
     return result
