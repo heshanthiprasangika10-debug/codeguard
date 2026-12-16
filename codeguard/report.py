@@ -102,7 +102,7 @@ def to_console(result: ScanResult, color: bool = True) -> str:
         lines.append(paint(f"          > {f.snippet}", DIM))
         lines.append(f"          {f.message}")
         lines.append(paint(f"          Fix: {f.fix}", "\033[32m" if color else ""))
-        lines.append(paint(f"          {f.cwe} · {f.owasp}\n", DIM))
+        lines.append(paint("          " + " · ".join(x for x in (f.cwe, f.owasp) if x) + "\n", DIM))
     c = result.counts()
     lines.append(paint("─" * 64, DIM))
     lines.append(f"Files: {result.files_scanned}   Lines: {result.lines_scanned:,}   Time: {result.duration_ms} ms")
@@ -117,7 +117,7 @@ def to_html(result: ScanResult) -> str:
     e = html.escape
     rows = "\n".join(
         f"<tr class='sev-{f.severity}'><td><span class='badge {f.severity}'>{str(f.severity).upper()}</span></td>"
-        f"<td><b>{e(f.title)}</b><br><small>{e(f.rule_id)} · {e(f.cwe)}</small></td>"
+        f"<td><b>{e(f.title)}</b><br><small>{e(' · '.join(x for x in (f.rule_id, f.cwe) if x))}</small></td>"
         f"<td><code>{e(f.file)}:{f.line}</code><pre>{e(f.snippet)}</pre></td>"
         f"<td>{e(f.message)}<div class='fix'>✔ {e(f.fix)}</div></td></tr>"
         for f in result.findings

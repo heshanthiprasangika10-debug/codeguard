@@ -6,6 +6,7 @@ import os
 import time
 from pathlib import Path
 
+from .deps import DepsError, is_manifest, scan_manifests
 from .models import Finding, ScanResult, Severity
 from .python_ast import analyze_python
 from .rules import RULES
@@ -109,7 +110,9 @@ def scan_source(rel_path: str, source: str, language: str) -> list[Finding]:
 
 
 def scan_path(target: str | os.PathLike, excludes: list[str] | None = None,
-              min_severity: Severity = Severity.INFO, display_name: str | None = None) -> ScanResult:
+              min_severity: Severity = Severity.INFO, display_name: str | None = None,
+              check_deps: bool = False, osv_client=None) -> ScanResult:
+    """Scan a file or folder. With check_deps=True the dependency manifests are also checked against OSV.dev."""
     root = Path(target).resolve()
     if not root.exists():
         raise FileNotFoundError(f"Path not found: {target}")
@@ -119,7 +122,11 @@ def scan_path(target: str | os.PathLike, excludes: list[str] | None = None,
     seen: set[tuple] = set()
     base = root.parent if root.is_file() else root
 
+    manifests: list[Path] = []
+
     for path in iter_files(root, excludes or []):
+        if check_deps and is_manifest(path.name):
+            manifests.append(path)
         language = detect_language(path)
         if not language:
             continue
@@ -133,6 +140,17 @@ def scan_path(target: str | os.PathLike, excludes: list[str] | None = None,
             if f.severity >= min_severity and f.key() not in seen:
                 seen.add(f.key())
                 result.findings.append(f)
+
+    if manifests:
+        try:
+            dep_findings = scan_manifests(manifests, base, osv_client)
+        except DepsError as exc:   # offline / OSV down: keep the code scan result and just warn
+            result.warnings.append(f"Dependency check skipped: {exc}")
+        else:
+            for f in dep_findings:
+                if f.severity >= min_severity and f.key() not in seen:
+                    seen.add(f.key())
+                    result.findings.append(f)
 
     result.findings.sort(key=lambda f: (-f.severity, f.file, f.line))
     result.duration_ms = int((time.perf_counter() - started) * 1000)
