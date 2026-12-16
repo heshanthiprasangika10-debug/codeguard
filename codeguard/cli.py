@@ -38,10 +38,13 @@ PY_RULES = [
 
 def _cmd_scan(args: argparse.Namespace) -> int:
     try:
-        result = scan_path(args.path, excludes=args.exclude, min_severity=Severity.parse(args.min_severity))
+        result = scan_path(args.path, excludes=args.exclude, min_severity=Severity.parse(args.min_severity),
+                           check_deps=args.deps)
     except (FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    for warning in result.warnings:
+        print(f"warning: {warning}", file=sys.stderr)
 
     color = sys.stdout.isatty() and not os.getenv("NO_COLOR")
     if args.format == "console":
@@ -96,6 +99,8 @@ def build_parser() -> argparse.ArgumentParser:
                       help="Extra report file, repeatable (e.g. sarif:out.sarif html:report.html)")
     scan.add_argument("--exclude", action="append", default=[], metavar="GLOB",
                       help="Exclude paths (repeatable), e.g. --exclude 'tests/*'")
+    scan.add_argument("--deps", action="store_true",
+                      help="Also check requirements.txt / package.json / composer.json against OSV.dev (needs internet)")
     scan.add_argument("--min-severity", default="low", help="Hide findings below this severity")
     scan.add_argument("--fail-on", default="none",
                       help="Exit with code 1 if a finding >= this severity exists (critical/high/medium/low/none)")

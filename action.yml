@@ -18,6 +18,9 @@ inputs:
   sarif-file:
     description: "Where to write the SARIF report (upload it with github/codeql-action/upload-sarif)"
     default: "codeguard.sarif"
+  deps:
+    description: "Also check dependency manifests (requirements.txt, package.json, composer.json) for known CVEs via OSV.dev (true | false)"
+    default: "false"
 
 outputs:
   sarif-file:
@@ -39,11 +42,13 @@ runs:
         CG_FAIL_ON: ${{ inputs.fail-on }}
         CG_EXCLUDE: ${{ inputs.exclude }}
         CG_SARIF: ${{ inputs.sarif-file }}
+        CG_DEPS: ${{ inputs.deps }}
         PYTHONPATH: ${{ github.action_path }}
         NO_COLOR: "1"
       run: |
         args=()
         for pattern in $CG_EXCLUDE; do args+=(--exclude "$pattern"); done
+        if [ "$CG_DEPS" = "true" ]; then args+=(--deps); fi
         python -m codeguard scan "$CG_PATH" "${args[@]}" \
           --report "sarif:$CG_SARIF" \
           --report "html:codeguard-report.html" \
