@@ -24,7 +24,7 @@ OSV_VULN_URL = "https://api.osv.dev/v1/vulns/"
 OWASP = "A06:2021 Vulnerable and Outdated Components"
 
 BATCH_SIZE = 500          # OSV accepts up to 1000 queries per request
-MAX_DETAIL_LOOKUPS = 60   # cap on extra requests for advisory details
+MAX_DETAIL_LOOKUPS = 100  # cap on extra requests for advisory details
 REQUEST_TIMEOUT = 15
 MAX_MANIFEST_BYTES = 2_000_000
 
@@ -238,6 +238,31 @@ def _make_finding(pkg: Package, vuln_id: str, vuln: dict | None) -> Finding:
         fix=fix, cwe=str(cwe_ids[0]) if cwe_ids else "", owasp=OWASP)
 
 
+def _dedupe(ids: list[str], details: dict[str, dict | None]) -> list[str]:
+    """OSV often lists one flaw under several ids (GHSA-..., PYSEC-..., CVE-...). Keep one id per flaw.
+
+    Ids are merged when they share an alias; the GitHub advisory (which carries severity and CWE) is preferred.
+    """
+    groups: list[tuple[set[str], list[str]]] = []
+    for vid in ids:
+        names = {vid, *((details.get(vid) or {}).get("aliases") or [])}
+        members = [vid]
+        remaining = []
+        for group_names, group_members in groups:
+            if group_names & names:
+                names |= group_names
+                members = group_members + members
+            else:
+                remaining.append((group_names, group_members))
+        groups = remaining + [(names, members)]
+
+    def rank(vid: str) -> tuple:
+        info = details.get(vid) or {}
+        return vid.startswith("GHSA-"), bool((info.get("database_specific") or {}).get("severity")), vid
+
+    return [max(members, key=rank) for _, members in groups]
+
+
 def scan_manifests(manifests: list[Path], base: Path, client: OsvClient | None = None) -> list[Finding]:
     """Check every dependency listed in the given manifest files. Raises DepsError when OSV is unreachable."""
     client = client or OsvClient()
@@ -274,6 +299,6 @@ def scan_manifests(manifests: list[Path], base: Path, client: OsvClient | None =
 
     findings = []
     for pkg in packages:
-        for vid in ids_by_key.get((pkg.name, pkg.version, pkg.ecosystem), []):
+        for vid in _dedupe(ids_by_key.get((pkg.name, pkg.version, pkg.ecosystem), []), details):
             findings.append(_make_finding(pkg, vid, details.get(vid)))
     return findings

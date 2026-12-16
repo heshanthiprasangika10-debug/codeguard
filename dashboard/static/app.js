@@ -192,7 +192,7 @@ function renderFindings() {
       el("pre", { class: "f-code", text: f.snippet }),
       el("div", { class: "f-msg", text: f.message }),
       el("div", { class: "f-fix", text: `✔ Fix: ${f.fix}` }),
-      el("div", { class: "f-meta", text: `${f.rule_id} · ${f.cwe} · ${f.owasp}` }),
+      el("div", { class: "f-meta", text: [f.rule_id, f.cwe, f.owasp].filter(Boolean).join(" · ") }),
     ));
   }
 }

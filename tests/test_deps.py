@@ -224,3 +224,33 @@ def test_osv_client_quotes_advisory_ids(monkeypatch):
     monkeypatch.setattr(deps.urllib.request, "urlopen", fake_urlopen)
     OsvClient().get_vuln("../../etc/passwd")
     assert captured["url"] == "https://api.osv.dev/v1/vulns/..%2F..%2Fetc%2Fpasswd"
+
+
+# ----------------------------------------------------------------------------- duplicate advisories
+def test_same_flaw_under_several_ids_is_reported_once(tmp_path):
+    (tmp_path / "requirements.txt").write_text("requests==2.19.0\n")
+    client = FakeOsv(
+        ids={("requests", "2.19.0"): ["PYSEC-2018-28", "GHSA-x84v-xcm2-53pg", "GHSA-other-flaw"]},
+        details={
+            "GHSA-x84v-xcm2-53pg": {"aliases": ["CVE-2018-18074"], "summary": "Credentials leak",
+                                    "database_specific": {"severity": "HIGH", "cwe_ids": ["CWE-522"]}},
+            "PYSEC-2018-28": {"aliases": ["CVE-2018-18074", "GHSA-x84v-xcm2-53pg"], "summary": "same flaw, no severity"},
+            "GHSA-other-flaw": {"aliases": ["CVE-2099-0001"], "summary": "a different flaw"},
+        })
+    findings = scan_manifests([tmp_path / "requirements.txt"], tmp_path, client)
+    by_id = {f.rule_id: f for f in findings}
+    assert set(by_id) == {"CG-DEP-GHSA-x84v-xcm2-53pg", "CG-DEP-GHSA-other-flaw"}   # PYSEC duplicate dropped
+    assert by_id["CG-DEP-GHSA-x84v-xcm2-53pg"].severity == Severity.HIGH
+    assert by_id["CG-DEP-GHSA-x84v-xcm2-53pg"].cwe == "CWE-522"
+
+
+def test_console_report_has_no_dangling_separator_when_cwe_is_empty():
+    from codeguard.models import Finding, ScanResult
+    from codeguard.report import to_console, to_html
+
+    f = Finding("CG-DEP-X", "Vulnerable dependency: a 1.0.0", Severity.MEDIUM, "requirements.txt", 1, 1,
+                "a==1.0.0", "CVE-1: demo", "Upgrade a to 2.0.0 or later.", "", "A06:2021 Vulnerable and Outdated Components")
+    result = ScanResult(target="demo", findings=[f])
+    out = to_console(result, color=False)
+    assert "          A06:2021" in out and " · A06" not in out
+    assert "CG-DEP-X</small>" in to_html(result)
