@@ -65,6 +65,7 @@ class ScanResult:
     duration_ms: int = 0
     findings: list[Finding] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    baselined: int = 0   # known findings hidden by a baseline file
 
     def counts(self) -> dict[str, int]:
         result = {str(s): 0 for s in sorted(Severity, reverse=True)}
@@ -102,4 +103,5 @@ class ScanResult:
             "counts": self.counts(),
             "findings": [f.to_dict() for f in self.findings],
             "warnings": self.warnings,
+            "baselined": self.baselined,
         }

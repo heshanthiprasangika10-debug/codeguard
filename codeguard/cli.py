@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .baseline import DEFAULT_BASELINE_NAME, BaselineError, load_baseline, save_baseline
 from .models import Severity
 from .report import RENDERERS, to_console
 from .rules import RULES
@@ -37,14 +38,23 @@ PY_RULES = [
 
 
 def _cmd_scan(args: argparse.Namespace) -> int:
+    writing = bool(args.write_baseline)
     try:
-        result = scan_path(args.path, excludes=args.exclude, min_severity=Severity.parse(args.min_severity),
-                           check_deps=args.deps)
-    except (FileNotFoundError, ValueError) as exc:
+        baseline = load_baseline(args.baseline) if args.baseline and not writing else None
+        # A baseline must record everything, so --min-severity is ignored while writing one
+        result = scan_path(args.path, excludes=args.exclude, check_deps=args.deps, baseline=baseline,
+                           min_severity=Severity.INFO if writing else Severity.parse(args.min_severity))
+    except (FileNotFoundError, BaselineError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     for warning in result.warnings:
         print(f"warning: {warning}", file=sys.stderr)
+
+    if writing:
+        stored = save_baseline(args.write_baseline, result)
+        print(f"Baseline written to {args.write_baseline}: {len(result.findings)} finding(s), {stored} distinct.")
+        print(f"Commit it, then run with --baseline {args.write_baseline} to see only NEW issues.")
+        return 0
 
     color = sys.stdout.isatty() and not os.getenv("NO_COLOR")
     if args.format == "console":
@@ -101,6 +111,10 @@ def build_parser() -> argparse.ArgumentParser:
                       help="Exclude paths (repeatable), e.g. --exclude 'tests/*'")
     scan.add_argument("--deps", action="store_true",
                       help="Also check requirements.txt / package.json / composer.json against OSV.dev (needs internet)")
+    scan.add_argument("--baseline", metavar="FILE",
+                      help=f"Hide findings already recorded in this baseline file (e.g. {DEFAULT_BASELINE_NAME})")
+    scan.add_argument("--write-baseline", metavar="FILE",
+                      help="Save all current findings to FILE and exit 0. Use it once on an existing project")
     scan.add_argument("--min-severity", default="low", help="Hide findings below this severity")
     scan.add_argument("--fail-on", default="none",
                       help="Exit with code 1 if a finding >= this severity exists (critical/high/medium/low/none)")

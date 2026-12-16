@@ -80,6 +80,8 @@ def to_markdown(result: ScanResult, limit: int = 50) -> str:
         "| 🟥 Critical | 🟧 High | 🟨 Medium | 🟦 Low |", "|:-:|:-:|:-:|:-:|",
         f"| {c['critical']} | {c['high']} | {c['medium']} | {c['low']} |", "",
     ]
+    if result.baselined:
+        out += [f"_{result.baselined} known finding(s) hidden by the baseline; only new issues are listed._", ""]
     if result.findings:
         out += ["| Severity | Rule | Location | Issue |", "|---|---|---|---|"]
         for f in result.findings[:limit]:
@@ -108,6 +110,8 @@ def to_console(result: ScanResult, color: bool = True) -> str:
     lines.append(f"Files: {result.files_scanned}   Lines: {result.lines_scanned:,}   Time: {result.duration_ms} ms")
     lines.append("Findings: " + "  ".join(
         paint(f"{k.upper()} {v}", COLORS[Severity.parse(k)]) for k, v in c.items() if k != "info"))
+    if result.baselined:
+        lines.append(paint(f"Baseline: {result.baselined} known finding(s) hidden - showing new issues only", DIM))
     lines.append(paint(f"Security score: {result.score()}/100  (Grade {result.grade()})", BOLD))
     return "\n".join(lines)
 
