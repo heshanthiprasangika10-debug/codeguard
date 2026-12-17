@@ -9,7 +9,9 @@ from __future__ import annotations
 import ast
 
 from .models import Finding, Severity
+from .astutil import collect_aliases, dotted as _dotted, is_false as _is_false, is_true as _is_true, kw as _kw, resolve_name
 from .rules import A01, A02, A03, A05, A07, A08
+from .taint import analyze_taint
 
 SHELL_FUNCS = {"os.system", "os.popen", "commands.getoutput", "subprocess.getoutput", "subprocess.getstatusoutput"}
 SUBPROCESS_FUNCS = {"subprocess.call", "subprocess.run", "subprocess.Popen", "subprocess.check_output", "subprocess.check_call"}
@@ -20,30 +22,6 @@ SQL_METHODS = {"execute", "executemany", "executescript", "raw", "extra"}
 XML_FUNCS = {"xml.etree.ElementTree.parse", "xml.etree.ElementTree.fromstring", "xml.dom.minidom.parse",
              "xml.dom.minidom.parseString", "xml.sax.parse", "lxml.etree.parse", "lxml.etree.fromstring"}
 WEAK_HASHES = {"hashlib.md5", "hashlib.sha1"}
-
-
-def _dotted(node: ast.AST) -> str | None:
-    if isinstance(node, ast.Name):
-        return node.id
-    if isinstance(node, ast.Attribute):
-        base = _dotted(node.value)
-        return f"{base}.{node.attr}" if base else None
-    return None
-
-
-def _kw(call: ast.Call, name: str) -> ast.expr | None:
-    for kw in call.keywords:
-        if kw.arg == name:
-            return kw.value
-    return None
-
-
-def _is_true(node: ast.expr | None) -> bool:
-    return isinstance(node, ast.Constant) and node.value is True
-
-
-def _is_false(node: ast.expr | None) -> bool:
-    return isinstance(node, ast.Constant) and node.value is False
 
 
 def _is_dynamic_string(node: ast.expr) -> bool:
@@ -73,23 +51,10 @@ class PythonAnalyzer(ast.NodeVisitor):
 
     # ---------------------------------------------------------------- helpers
     def _collect_imports(self, tree: ast.AST) -> None:
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for a in node.names:
-                    self.aliases[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                for a in node.names:
-                    self.aliases[a.asname or a.name] = f"{node.module}.{a.name}"
+        self.aliases = collect_aliases(tree)
 
     def _resolve(self, func: ast.expr) -> str | None:
-        name = _dotted(func)
-        if not name:
-            return None
-        head, _, rest = name.partition(".")
-        if head in self.aliases:
-            full = self.aliases[head]
-            return f"{full}.{rest}" if rest else full
-        return name
+        return resolve_name(self.aliases, func)
 
     def _add(self, node: ast.AST, rule_id: str, title: str, sev: Severity, msg: str, fix: str, cwe: str, owasp: str):
         line = getattr(node, "lineno", 1)
@@ -209,9 +174,15 @@ class PythonAnalyzer(ast.NodeVisitor):
         return name.endswith(("SafeLoader", "CSafeLoader", "BaseLoader"))
 
 
-def analyze_python(rel_path: str, source: str) -> list[Finding]:
+def analyze_python(rel_path: str, source: str, taint: bool = True) -> list[Finding]:
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError):
         return []
-    return PythonAnalyzer(rel_path, source.splitlines()).run(tree)
+    lines = source.splitlines()
+    findings = PythonAnalyzer(rel_path, lines).run(tree)
+    if taint:
+        # Taint findings add value only where the pattern rules were blind; skip duplicates
+        seen = {(f.line, f.cwe) for f in findings}
+        findings.extend(f for f in analyze_taint(rel_path, lines, tree) if (f.line, f.cwe) not in seen)
+    return findings

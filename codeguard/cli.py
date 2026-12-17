@@ -34,6 +34,14 @@ PY_RULES = [
     ("CG-PY-WEAKHASH", "medium", "hashlib md5 / sha1"),
     ("CG-PY-TEMPFILE", "medium", "tempfile.mktemp"),
     ("CG-PY-XXE", "low", "Unsafe XML parser"),
+    ("CG-TAINT-SQLI", "critical", "Taint: user input reaches SQL execute()"),
+    ("CG-TAINT-CMDI", "critical", "Taint: user input reaches a shell command"),
+    ("CG-TAINT-CODE", "critical", "Taint: user input reaches eval/exec"),
+    ("CG-TAINT-PATH", "high", "Taint: user input reaches open()/file functions"),
+    ("CG-TAINT-SSRF", "high", "Taint: user input reaches an outgoing HTTP request"),
+    ("CG-TAINT-XSS", "high", "Taint: user input reflected in an HTML response"),
+    ("CG-TAINT-SSTI", "high", "Taint: user input reaches render_template_string"),
+    ("CG-TAINT-REDIRECT", "medium", "Taint: user input used as redirect target"),
 ]
 
 

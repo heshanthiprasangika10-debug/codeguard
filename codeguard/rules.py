@@ -16,6 +16,7 @@ A03 = "A03:2021 Injection"
 A05 = "A05:2021 Security Misconfiguration"
 A07 = "A07:2021 Identification and Authentication Failures"
 A08 = "A08:2021 Software and Data Integrity Failures"
+A10 = "A10:2021 Server-Side Request Forgery"
 
 PHP_INPUT = r"\$_(?:GET|POST|REQUEST|COOKIE|FILES|SERVER)"
 JS_INPUT = r"req(?:uest)?\.(?:query|params|body|cookies|headers)"
