@@ -136,7 +136,7 @@ def test_cli_fail_on_exit_codes(tmp_path):
 
 
 def test_exclude_and_min_severity():
-    result = scan_path(SAMPLES, excludes=["vulnerable*"], min_severity=Severity.HIGH)
+    result = scan_path(SAMPLES, excludes=["vulnerable*", "taint_app*"], min_severity=Severity.HIGH)
     assert {f.file for f in result.findings} <= {"VulnerableDao.java"}
     assert all(f.severity >= Severity.HIGH for f in result.findings)
 
