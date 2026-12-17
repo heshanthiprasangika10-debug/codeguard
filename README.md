@@ -204,3 +204,8 @@ CodeGuard is a learning and portfolio project, so use it alongside established t
 [GitHub](https://github.com/heshanthiprasangika10-debug) · [LinkedIn](https://www.linkedin.com/in/heshanthi-prasangika-1610382a3/)
 
 Licensed under the [MIT License](LICENSE).
+
+
+| Dependency scan (SCA) | Checks requirements.txt, package.json and composer.json against OSV.dev (`--deps`) |
+| Baseline mode | Report only NEW findings: `--write-baseline` once, then `--baseline` (adopt in old projects) |
+| Taint tracking | Follows user input through variables to SQL, shell, file, HTTP and HTML sinks (Python) |
